@@ -1,0 +1,264 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172554">
+<title>Le Mie Tessere</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#172033}
+header{background:#172554;color:white;padding:22px 18px}
+header h1{margin:0;font-size:25px}
+header p{margin:7px 0 0;color:#cbd5e1}
+main{max-width:650px;margin:auto;padding:16px}
+.card{background:white;border-radius:15px;padding:17px;margin-bottom:15px;box-shadow:0 2px 9px #0000000c}
+h2{font-size:18px;margin:0 0 14px}
+input,select{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;margin:6px 0 12px;font-size:16px;background:white}
+button{border:0;border-radius:9px;padding:12px 15px;font-size:15px;font-weight:bold;cursor:pointer;background:#2563eb;color:white}
+button.secondary{background:#e2e8f0;color:#172033}
+button.danger{background:#fee2e2;color:#991b1b}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{flex:1}
+small{color:#64748b}
+.item{border:1px solid #e2e8f0;border-radius:12px;padding:13px;margin:10px 0}
+.item h3{margin:0 0 5px}
+.code{font-family:monospace;font-size:18px;letter-spacing:1px;overflow-wrap:anywhere;margin:12px 0}
+#scanner{width:100%;margin-top:12px;border-radius:12px}
+.hidden{display:none!important}
+#display{position:fixed;inset:0;background:white;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center}
+#display .inner{width:100%;max-width:500px}
+#display .code{font-size:26px;margin:25px 0}
+#display button{margin-top:20px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎟️ Le Mie Tessere</h1>
+<p>Il tuo portafoglio digitale</p>
+</header>
+<main>
+<section class="card">
+<h2>➕ Aggiungi tessera</h2>
+<input id="name" placeholder="Nome negozio">
+<select id="category">
+<option>Supermercato</option>
+<option>Abbigliamento</option>
+<option>Casa e fai da te</option>
+<option>Carburante</option>
+<option>Farmacia</option>
+<option>Altro</option>
+</select>
+<input id="code" placeholder="Numero tessera o codice">
+<select id="format">
+<option value="CODE128">Codice a barre</option>
+<option value="EAN13">EAN-13</option>
+<option value="QR">QR Code</option>
+</select>
+<div class="actions">
+<button onclick="saveCard()">Salva tessera</button>
+<button class="secondary" onclick="scanStart()">📷 Scansiona</button>
+</div>
+<video id="scanner" class="hidden" autoplay playsinline></video>
+<p id="scanMessage"><small>Non vengono salvate fotografie.</small></p>
+</section>
+
+<section class="card">
+<h2>🔎 Le mie tessere</h2>
+<input id="search" placeholder="Cerca negozio..." oninput="render()">
+<div id="cards"></div>
+</section>
+
+<section class="card">
+<h2>💾 Backup</h2>
+<div class="actions">
+<button class="secondary" onclick="backup()">Esporta</button>
+<button class="secondary" onclick="document.getElementById('restoreFile').click()">Importa</button>
+<input id="restoreFile" type="file" accept=".json,application/json" class="hidden" onchange="restore(event)">
+</div>
+<p><small>Conserva una copia delle tue tessere per non perderle.</small></p>
+</section>
+</main>
+
+<div id="display" class="hidden">
+<div class="inner">
+<h2 id="displayName"></h2>
+<p id="displayCategory"></p>
+<div id="displayCode" class="code"></div>
+<p id="displayNumber"></p>
+<button onclick="closeDisplay()">Chiudi</button>
+</div>
+</div>
+
+<script src="https://unpkg.com/@zxing/browser@0.1.5/umd/index.min.js"></script>
+<script>
+const KEY='mie-tessere-v1';
+let cards=JSON.parse(localStorage.getItem(KEY)||'[]');
+let reader=null;
+let stream=null;
+let editing=null;
+
+function save(){
+localStorage.setItem(KEY,JSON.stringify(cards));
+}
+
+function saveCard(){
+const name=document.getElementById('name').value.trim();
+const code=document.getElementById('code').value.trim();
+const category=document.getElementById('category').value;
+const format=document.getElementById('format').value;
+if(!name||!code){alert('Inserisci il negozio e il codice.');return;}
+if(editing!==null){
+cards[editing]={...cards[editing],name,code,category,format};
+editing=null;
+}else{
+cards.push({id:Date.now(),name,code,category,format});
+}
+save();
+document.getElementById('name').value='';
+document.getElementById('code').value='';
+render();
+}
+
+function render(){
+const q=document.getElementById('search').value.toLowerCase();
+const area=document.getElementById('cards');
+area.innerHTML='';
+const filtered=cards.filter(c=>(c.name+' '+c.category+' '+c.code).toLowerCase().includes(q));
+if(!filtered.length){area.innerHTML='<p><small>Nessuna tessera presente.</small></p>';return;}
+filtered.forEach(c=>{
+const index=cards.indexOf(c);
+const el=document.createElement('div');
+el.className='item';
+const title=document.createElement('h3');
+title.textContent='🎟️ '+c.name;
+const cat=document.createElement('small');
+cat.textContent=c.category+' · '+c.code;
+const actions=document.createElement('div');
+actions.className='actions';
+function addButton(label,cls,fn){
+const b=document.createElement('button');
+b.textContent=label;b.className=cls;b.onclick=fn;actions.appendChild(b);
+}
+addButton('Mostra tessera','',()=>showCard(c));
+addButton('Modifica','secondary',()=>editCard(index));
+addButton('Elimina','danger',()=>deleteCard(index));
+el.append(title,cat,actions);
+area.appendChild(el);
+});
+}
+
+function showCard(c){
+document.getElementById('displayName').textContent=c.name;
+document.getElementById('displayCategory').textContent=c.category;
+const target=document.getElementById('displayCode');
+target.textContent='';
+try{
+if(c.format==='QR'){
+new QRCodeFallback(target,c.code);
+}else{
+const svg=barcodeSVG(c.code,c.format);
+if(svg)target.appendChild(svg);
+else target.textContent=c.code;
+}
+}catch(e){target.textContent=c.code;}
+document.getElementById('displayNumber').textContent=c.code;
+document.getElementById('display').classList.remove('hidden');
+}
+function closeDisplay(){
+document.getElementById('display').classList.add('hidden');
+}
+
+function editCard(i){
+const c=cards[i];
+document.getElementById('name').value=c.name;
+document.getElementById('code').value=c.code;
+document.getElementById('category').value=c.category;
+document.getElementById('format').value=c.format;
+editing=i;
+window.scrollTo(0,0);
+}
+
+function deleteCard(i){
+if(confirm('Vuoi eliminare questa tessera?')){
+cards.splice(i,1);save();render();
+}
+}
+
+function backup(){
+const blob=new Blob([JSON.stringify(cards,null,2)],{type:'application/json'});
+const a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download='backup-le-mie-tessere.json';
+a.click();
+URL.revokeObjectURL(a.href);
+}
+
+function restore(e){
+const file=e.target.files[0];if(!file)return;
+const r=new FileReader();
+r.onload=()=>{
+try{
+const data=JSON.parse(r.result);
+if(!Array.isArray(data)||!data.every(c=>c.name&&c.code))throw Error();
+cards=data;save();render();alert('Backup ripristinato!');
+}catch(err){alert('File di backup non valido.');}
+};
+r.readAsText(file);
+e.target.value='';
+}
+
+async function scanStart(){
+const video=document.getElementById('scanner');
+const msg=document.getElementById('scanMessage');
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+alert('Fotocamera non disponibile. Inserisci il codice manualmente.');return;
+}
+try{
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+video.srcObject=stream;
+video.classList.remove('hidden');
+await video.play();
+if(!window.ZXingBrowser){
+msg.textContent='Lettore non disponibile: inserisci il codice manualmente.';
+return;
+}
+reader=new ZXingBrowser.BrowserMultiFormatReader();
+reader.decodeFromVideoElement(video,(result,error)=>{
+if(result){
+document.getElementById('code').value=result.getText();
+msg.textContent='Codice acquisito!';
+scanStop();
+}
+});
+msg.textContent='Inquadra il codice della tessera.';
+}catch(e){
+alert('Impossibile aprire la fotocamera. Controlla i permessi.');
+scanStop();
+}
+}
+
+function scanStop(){
+if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+document.getElementById('scanner').classList.add('hidden');
+}
+
+function barcodeSVG(value,format){
+if(!window.JsBarcode)return null;
+const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+try{JsBarcode(svg,value, {format:format,displayValue:false,margin:8,height:90});return svg;}
+catch(e){return null;}
+}
+render();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+function QRCodeFallback(target,value){
+if(window.QRCode){new QRCode(target,{text:value,width:230,height:230});}
+else{target.textContent=value;}
+}
+</script>
+</body>
+</html>

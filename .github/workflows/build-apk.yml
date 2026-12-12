@@ -34,7 +34,9 @@ jobs:
 
       - name: Aggiungi Android
         run: npx cap add android
-
+      - name: Aggiungi permesso fotocamera
+        run: |
+          python3 -c "from pathlib import Path; p=Path('android/app/src/main/AndroidManifest.xml'); s=p.read_text(); s=s.replace('<application', '<uses-permission android:name=\"android.permission.CAMERA\" />\n    <application', 1); p.write_text(s)"
       - name: Sincronizza Android
         run: npx cap sync android
 

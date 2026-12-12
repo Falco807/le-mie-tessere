@@ -83,6 +83,7 @@ small{color:#64748b}
 
 <div id="display" class="hidden">
 <div class="inner">
+<img id="displayLogo" src="" alt="Logo negozio" style="width:90px;height:90px;object-fit:contain;display:none;margin:0 auto 12px;">
 <h2 id="displayName"></h2>
 <p id="displayCategory"></p>
 <div id="displayCode" class="code"></div>
@@ -151,6 +152,30 @@ area.appendChild(el);
 
 function showCard(c){
 document.getElementById('displayName').textContent=c.name;
+const logo=document.getElementById('displayLogo');
+const nome=c.name.toLowerCase().trim();
+
+const loghi={
+  esselunga:'https://logo.clearbit.com/esselunga.it',
+  coop:'https://logo.clearbit.com/e-coop.it',
+  conad:'https://logo.clearbit.com/conad.it',
+  lidl:'https://logo.clearbit.com/lidl.it',
+  eurospin:'https://logo.clearbit.com/eurospin.it',
+  carrefour:'https://logo.clearbit.com/carrefour.it',
+  pam:'https://logo.clearbit.com/pampanorama.it',
+  ikea:'https://logo.clearbit.com/ikea.com',
+  decathlon:'https://logo.clearbit.com/decathlon.it'
+};
+
+const negozio=Object.keys(loghi).find(n=>nome.includes(n));
+
+if(negozio){
+  logo.src=loghi[negozio];
+  logo.style.display='block';
+  logo.onerror=()=>logo.style.display='none';
+}else{
+  logo.style.display='none';
+}  
 document.getElementById('displayCategory').textContent=c.category;
 const target=document.getElementById('displayCode');
 target.textContent='';
